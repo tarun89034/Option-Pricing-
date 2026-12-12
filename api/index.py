@@ -198,8 +198,8 @@ def exchange_rate():
 
         t_pair = f"{source}{target}=X" if source != "USD" else f"{target}=X"
         ticker = yf.Ticker(t_pair)
-        h = ticker.history(period="1d")
-        rate = float(h["Close"].iloc[-1]) if not h.empty else 1.0
+        closes = ticker.history(period="5d")["Close"].dropna()
+        rate = float(closes.iloc[-1]) if not closes.empty else 1.0
         return jsonify({"source": source, "target": target, "rate": rate})
     except Exception as e:
         return log_and_fail("exchange_rate failed", e)

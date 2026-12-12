@@ -1,7 +1,7 @@
 flask
 numpy
 pandas
-yfinance==0.2.50
+yfinance==1.8.0
 requests
 beautifulsoup4
 

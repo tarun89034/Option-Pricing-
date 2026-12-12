@@ -56,10 +56,12 @@ class MarketDataFetcher:
     @property
     def spot_price(self):
         if self._spot_price is None:
-            hist = self.stock.history(period="5d")
-            if hist.empty:
+            # Yahoo can return today's bar with a NaN close before the
+            # session settles, so take the last *completed* close.
+            closes = self.stock.history(period="5d")["Close"].dropna()
+            if closes.empty:
                 raise ValueError(f"No price data available for {self.ticker}")
-            self._spot_price = float(hist["Close"].iloc[-1])
+            self._spot_price = float(closes.iloc[-1])
         return self._spot_price
 
     @property
@@ -96,9 +98,9 @@ class MarketDataFetcher:
         """Fetch risk-free rate from 13-week Treasury Bill."""
         try:
             treasury = yf.Ticker("^IRX")
-            hist = treasury.history(period="5d")
-            if not hist.empty:
-                return float(hist["Close"].iloc[-1] / 100)
+            closes = treasury.history(period="5d")["Close"].dropna()
+            if not closes.empty:
+                return float(closes.iloc[-1] / 100)
         except Exception:
             pass
         return 0.05  # Default fallback
@@ -123,6 +125,9 @@ class MarketDataFetcher:
     def get_historical_data(self, period="1y", interval="1d"):
         """Get historical OHLCV data."""
         hist = self.stock.history(period=period, interval=interval)
+        # Drop incomplete bars: NaN would serialise as invalid JSON and
+        # int(NaN) on Volume raises.
+        hist = hist.dropna(subset=["Open", "High", "Low", "Close"])
         if hist.empty:
             return []
         hist.index = hist.index.tz_localize(None)
@@ -135,7 +140,7 @@ class MarketDataFetcher:
                     "high": round(float(row["High"]), 2),
                     "low": round(float(row["Low"]), 2),
                     "close": round(float(row["Close"]), 2),
-                    "volume": int(row["Volume"]),
+                    "volume": int(row["Volume"]) if pd.notna(row["Volume"]) else 0,
                 }
             )
         return records
